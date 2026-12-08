@@ -83,10 +83,15 @@ jobs:
           set -e
           if [ "$RC" -eq 0 ] || [ "$RC" -eq 2 ]; then
             echo "::add-mask::$AT"
+            # 同时写 GITHUB_ENV 和 step output。GITHUB_ENV 本身可供 shell 读取，
+            # 但后续步骤的 ${{ env.* }} 表达式在运行前求值，拿不到运行时写入的值，
+            # 所以必须用 step output 才能让续签结果真正传给下一步（2026-12-08 修复）。
             echo "WB_TOKEN=$AT" >> "$GITHUB_ENV"
+            echo "token=$AT" >> "$GITHUB_OUTPUT"
             if [ "$RC" -eq 2 ]; then
               echo "::warning::续签成功但 secret 写回失败，自动续期链约 60 天后会断"
               echo "WB_RENEW_WARN=1" >> "$GITHUB_ENV"
+              echo "warn=true" >> "$GITHUB_OUTPUT"
             fi
           else
             echo "::warning::token 续签失败，本次回退到 WB_TOKEN"
@@ -98,8 +103,8 @@ jobs:
         # 旅行奖励只进积分池，能量余额不动是正常现象，不能作为未到账判据。
         env:
           # 续签成功用新 token，否则回退 secret 里的 WB_TOKEN
-          WB_TOKEN: ${{ env.WB_TOKEN || secrets.WB_TOKEN }}
-          WB_RENEW_WARN: ${{ env.WB_RENEW_WARN }}
+          WB_TOKEN: ${{ steps.renew.outputs.token || secrets.WB_TOKEN }}
+          WB_RENEW_WARN: ${{ steps.renew.outputs.warn }}
           WB_WECOM_WEBHOOK: ${{ secrets.WB_WECOM_WEBHOOK }}
           # 可选：指定派猫目的地 id；缺省自动取第一个地点
           WB_TRAVEL_LOCATION_ID: ${{ secrets.WB_TRAVEL_LOCATION_ID }}
